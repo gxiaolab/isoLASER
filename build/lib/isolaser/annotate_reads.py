@@ -1,5 +1,5 @@
 #!/usr/bin/python
-import sys
+import logging
 import pysam
 import HTSeq 
 import numpy as np
@@ -39,6 +39,8 @@ def read_by_assignment(assign_file):
 
 
 def main():
+	logging.basicConfig(level=logging.INFO)
+
 	description = "isoLASER - filter and annotate bam file"
 
 	usage = ""
@@ -70,10 +72,10 @@ def main():
 	(options, args) = parser.parse_args()
 
 	if options.transcriptome_bam is not None:
-		sys.stderr.write(f"Reading transcriptome bam file: {options.transcriptome_bam}\n")
+		logging.info("Reading transcriptome bam file: %s", options.transcriptome_bam)
 		transcriptome_map = reads_by_gene(options.transcriptome_bam)
 	elif options.assignment_file is not None:
-		sys.stderr.write(f"Reading assignment file: {options.assignment_file}\n")
+		logging.info("Reading assignment file: %s", options.assignment_file)
 		transcriptome_map = read_by_assignment(options.assignment_file)
 	else:
 		raise ValueError(f"Transcriptome information not provided\n")
@@ -96,8 +98,8 @@ def main():
 		g_counter += 1
 
 		if g_counter % 2500 == 0:
-			sys.stderr.write(f'\tgenes processed: {g_counter:,}. reads processed: {r_counter["total"]:,}\n')
-			sys.stderr.flush()
+			logging.info("\tgenes processed: %s. reads processed: %s",
+						 f"{g_counter:,}", f"{r_counter['total']:,}")
 
 		for read in bh.fetch(record.iv.chrom, record.iv.start, record.iv.end):
 			r_counter['total'] += 1
@@ -138,7 +140,7 @@ def main():
 	oh.close() 	
 
 	for filter_value in ['total', 'basic_filter', 'trans_gene', 'annotated']:
-		sys.stderr.write(f'\t{filter_value}: {r_counter[filter_value]}\n')
+		logging.info("\t%s: %s", filter_value, r_counter[filter_value])
 
 if __name__ == "__main__":
 	main()

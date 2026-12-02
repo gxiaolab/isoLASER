@@ -4,7 +4,7 @@ from collections import defaultdict
 from HTSeq import GenomicInterval
 import numpy as np
 import random
-import sys
+import logging
 
 
 def filter_reads(pysam_read, P_minMapQual, include_continuous):
@@ -126,7 +126,7 @@ def find_read_clusters(options, CHROM, start, end, GENE_LIST):
 
 	# log reads filtered
 	for skip_read_label, skip_read_count in log_reads_filtered.items():
-		sys.stderr.write(f"[Warning] Read filtering: {skip_read_label}\t= {skip_read_count}\n")
+		logging.warning("Read filtering: %s = %s", skip_read_label, skip_read_count)
 
 	Read_Clusters_Genes = defaultdict(list)
 
@@ -136,7 +136,8 @@ def find_read_clusters(options, CHROM, start, end, GENE_LIST):
 			nr = sum([x for x in coord_dict.values() if x > 0])
 			s = sorted(coord_dict.keys())
 			ss, ee = s[0], s[-1] 
-			sys.stderr.write(f"[Warning] gene id {gene_id} not found in {options.gff_file} reads = {nr} coord = {ss}-{ee}\n")
+			logging.warning("gene id %s not found in %s; reads = %s coord = %s-%s",
+							gene_id, options.gff_file, nr, ss, ee)
 			gene_key = (gene_id, CHROM, ss, ee, '.')
 		else:
 			(gene_iv_chrom, gene_iv_start, gene_iv_end, gene_iv_strand) = GENE_LIST[gene_id]

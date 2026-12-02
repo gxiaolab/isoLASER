@@ -1,5 +1,6 @@
 #!/usr/bin/python
 import os
+import logging
 import sys
 import time 
 
@@ -10,12 +11,12 @@ try:
 		process = psutil.Process()
 		Memory  = process.memory_info()[0]/float(1024**3)
 		timeS   = time.strftime("[%a, %d %b %Y, %H:%M:%S]")
-		sys.stderr.write("{}\t{:.3f}\t{}\n".format(timeS, Memory, Message)) ; sys.stdout.flush() ; sys.stderr.flush() 
+		logging.info("%s\t%.3f\t%s", timeS, Memory, Message)
 
 except:
 	def print_time_stamp(Message = ""):
 		timeS = time.strftime("[%a, %d %b %Y %H:%M:%S]")
-		sys.stderr.write("{}\t{}\n".format(timeS, Message))
+		logging.info("%s\t%s", timeS, Message)
 
 
 def merge_copy(d1, d2):

@@ -19,6 +19,7 @@ src/isolaser/gqv_vartool.py
 src/isolaser/isolaser.py
 src/isolaser/isolaser_filter.py
 src/isolaser/isolaser_joint.py
+src/isolaser/isolaser_joint_ga.py
 src/isolaser/nigiri_parse_mi_file.py
 src/isolaser/split_bam_by_allele.py
 src/isolaser.egg-info/PKG-INFO
@@ -31,8 +32,8 @@ src/isolaser/glm/GM12878_ONT_ROC.pickle
 src/isolaser/glm/GM12878_PBSQ2_F1.pickle
 src/isolaser/glm/GTEx_ONT_F1.pickle
 src/isolaser/glm/__init__.py
-src/isolaser/glm/ami_null.polyfits.ar_psi_bins.pickle
-src/isolaser/glm/mi_testing.training_summary.normalfits.pickle
+src/isolaser/glm/ami_testing.polyfits.pickle
+src/isolaser/glm/mi_testing.normalfits.pickle
 src/isolaser/nigiri_pkg/__init__.py
 src/isolaser/nigiri_pkg/ggsashimi.py
 src/isolaser/nigiri_pkg/parse_joint_file.py

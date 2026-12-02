@@ -22,18 +22,15 @@ from . import gqv_gff_utils
 warnings.filterwarnings("ignore")
 
 
-
-def print_time_stamp(message = ""):
-    sys.stderr.write(message + '\n')
-    sys.stderr.flush()
-
-
 def get_sqtl_slope(data):
-    data = np.array(data)
+    data = np.array(data, dtype=float)
+    data = data[np.isfinite(data).all(axis=1)]          # drop samples missing AB/PSI/DP
+    if len(data) < 2 or np.unique(data[:, 0]).size < 2:  # need >=2 distinct x to fit a line
+        return np.nan
     try:
-        slope, offset = np.polyfit(data[:, 0], data[:, 1], 1, w = np.log10(data[:,2] + 1))
+        slope, offset = np.polyfit(data[:, 0], data[:, 1], 1, w=np.log10(data[:, 2] + 1))
         return round(slope, 3)
-    except:
+    except np.linalg.LinAlgError:
         return np.nan
 
 
@@ -111,21 +108,50 @@ def calculate_ami(counts_dict, min_n_obs = 10):
 
 def read_mi(fofn_df, Gene_Id, Gene_attr):    
 
-    exonic_parts = defaultdict(lambda : defaultdict(dict))
+    
     CHROM, START, END, STRAND = Gene_attr
+
+    exonic_parts = defaultdict(lambda : defaultdict(dict))
+
+    snv_pattern = re.compile(r'^(chr[\w]+):(\d+):([\w]+)>([\w]+)$')
+    blk_pattern = re.compile(r'^(chr[\w]+):\[(\d+),(\d+)\)/\.$')
 
     for metadata_row in fofn_df.itertuples():
 
+        # Read MI summary
+
         mi_tabix = tabix.open(metadata_row.mi)
         header = pd.read_csv(metadata_row.mi, nrows = 0, sep = '\t').columns
-        records = list(mi_tabix.query(CHROM, int(START), int(END)))
+
+        try:
+            records = mi_tabix.query(CHROM, int(START), int(END))
+        except Exception as e:
+            logging.warning(f"Exception querying mi_tabix: {e}")
+            records = []
+
+        records = list(records)
 
         mi_subset = pd.DataFrame(records, columns = header) 
         mi_subset = mi_subset[(mi_subset['Gene_name'] == Gene_Id)]
         mi_subset = mi_subset[(mi_subset['Linkage_Type'] == 'VAR')]
 
+        # Read VCF
+
+        try:
+            vcf_records = VCF_handle.fetch(CHROM, int(START), int(END))
+            except:
+            vcf_records = []
+
+        vcf_records = [v.POS - 1 for v in vcf_records]
+
+
         for row in  mi_subset.itertuples():
-        
+
+            if ">" in row.PG:
+                var_chrom, var_pos, var_alleles = row.PG.split(':')
+                if int(var_pos) not in vcf_records:
+                    continue
+       
             d_keys = ['REF_e', 'REF_i', 'ALT_e', 'ALT_i']
             d_vals = map(int, row.allelic_counts.split(';'))
             hap_counts = dict(zip(d_keys, d_vals))
@@ -146,22 +172,10 @@ def read_mi(fofn_df, Gene_Id, Gene_attr):
 
 
 def process_variant(exonic_parts, VCF_handle):
+    """
+    if variant not in VCF, then remove from mi_summary (exonic_parts)
+    """
  
-    for variant in list(exonic_parts):
-        if ">" in variant:
-            chrom, pos, alleles = variant.split(':')
-            found = False
-            try:
-                for record in VCF_handle.fetch(chrom, int(pos) - 3, int(pos) + 3):
-                    if record.POS - 1 == int(pos):
-                        found = True
-            except:
-                pass 
-
-            if not found:
-                exonic_parts.pop(variant)
-
-
     for ref_block in list(exonic_parts):
         if ">" not in ref_block: 
             tmp_dict = exonic_parts.pop(ref_block)
@@ -173,38 +187,42 @@ def process_variant(exonic_parts, VCF_handle):
             REF_block_end   = int(r.group(3)) # 1-base 
             
             try: 
-                for record in VCF_handle.fetch(chrom, REF_block_start - 1, REF_block_end + 1):
-                    real_variant = f"{chrom}:{record.POS - 1}:{record.REF}>{record.ALT[0]}" 
-
-                    if real_variant not in exonic_parts:
-                        continue
-                    
-                    record_POS = record.POS - 1 #0-base
-                    record_END = record.POS - 1 + len(record.REF) #1-base
-
-                    if REF_block_start <= record_POS and REF_block_end >= record_END:
-                        
-                        for sample_name in tmp_dict:
-
-                            var_sample_info = [s for s in record.samples if s.sample == sample_name][0]
-                            
-                            for part in tmp_dict[sample_name]:
-                                vals = copy.deepcopy( tmp_dict[sample_name][part] )
-
-                                if part in exonic_parts[real_variant][sample_name]:
-
-                                    ab_diff = abs(var_sample_info['AB'][0] - vals[0])
-
-                                    if ab_diff < 0.05 and vals[3] > exonic_parts[real_variant][sample_name][part][3]:
-
-                                        exonic_parts[real_variant][sample_name][part] = vals
-
-                                elif part not in exonic_parts[real_variant][sample_name]:
-                                    exonic_parts[real_variant][sample_name][part] = vals
-                  
+                vcf_records = VCF_handle.fetch(chrom, REF_block_start - 1, REF_block_end + 1)
             except Exception as e:
-                sys.stderr.write(f'Exception {e}\n')
-                pass 
+                logging.warning(f'Exception {e}')
+                continue
+
+            for record in list(vcf_records):
+                real_variant = f"{chrom}:{record.POS - 1}:{record.REF}>{record.ALT[0]}" 
+
+                if real_variant not in exonic_parts:
+                    continue
+                
+                record_POS = record.POS - 1 #0-base
+                record_END = record.POS - 1 + len(record.REF) #1-base
+
+                if REF_block_start <= record_POS and REF_block_end >= record_END:
+                    
+                    for sample_name in tmp_dict:
+
+                        var_sample_info = [s for s in record.samples if s.sample == sample_name][0]
+                        
+                        for part in tmp_dict[sample_name]:
+                            vals = copy.deepcopy( tmp_dict[sample_name][part] )
+                            # vals = (AB, PSI, float(row.AMI), DP, hap_counts)
+
+                            if part in exonic_parts[real_variant][sample_name]:
+
+                                ab_diff = abs(var_sample_info['AB'][0] - vals[0])
+
+                                if ab_diff < 0.05 and vals[3] > exonic_parts[real_variant][sample_name][part][3]:
+
+                                    exonic_parts[real_variant][sample_name][part] = vals
+
+                            elif part not in exonic_parts[real_variant][sample_name]:
+                                exonic_parts[real_variant][sample_name][part] = vals
+                  
+            
 
 
 def norm_cov(HAP_COUNTS):
@@ -243,12 +261,13 @@ def merge_mi_summary_files(fofn_df, vcf_file, out_file, polyfits, normalfits, ge
     for g_i, (Gene, Gene_coords) in enumerate(gene_lst.items()):
 
         if g_i % 1000 == 0: 
-            logging.info(f"{g_i:,} genes processed\n")
+            logging.info(f"{g_i:,} genes processed")
 
         ExonicPartsDict = read_mi(fofn_df, Gene, Gene_coords)
 
         process_variant(ExonicPartsDict, VCF_handle)
-        
+
+
         for Variant, BamDict in ExonicPartsDict.items():
 
             regions = defaultdict(set)
@@ -303,9 +322,11 @@ def merge_mi_summary_files(fofn_df, vcf_file, out_file, polyfits, normalfits, ge
 
 
 def main():
-    usage = f"\n\tpython {sys.argv[0]} -f <fofn.txt> -o <outfile.txt>"
+    usage = f"isolaser_joint -f <fofn.txt> -o <outfile.txt> -v <vcf> -t <transcript_db>"
 
-    sys.stderr.write("CMD = python" + " ".join(sys.argv) + "\n")
+    logging.basicConfig(level = logging.INFO,
+                        format='%(asctime)s - %(levelname)s - %(message)s')
+    logging.info("CMD = python " + " ".join(sys.argv))
 
     parser = OptionParser(usage = usage, description = '')
 
@@ -318,17 +339,18 @@ def main():
 
     PACKAGE_PATH = os.path.realpath(os.path.dirname(__file__))
 
-    with open(f'{PACKAGE_PATH}/glm/ami_null.polyfits.ar_psi_bins.pickle', 'rb') as f:
+    with open(f'{PACKAGE_PATH}/glm/ami_testing.polyfits.pickle', 'rb') as f:
         polyfits = pickle.load(f)
-    with open(f'{PACKAGE_PATH}/glm/mi_testing.training_summary.normalfits.pickle', 'rb') as f:
+    with open(f'{PACKAGE_PATH}/glm/mi_testing.normalfits.pickle', 'rb') as f:
         normalfits = pickle.load(f)
 
         
     gene_lst = gqv_gff_utils.get_genes_from_gtf(options.transcript_db)
+    logging.info(f"Loaded {len(gene_lst)} genes from transcript DB")
 
     df = pd.read_table(options.fofn, header = None, names = ["sm", "mi", "vcf"], sep = "\t") 
     merge_mi_summary_files(df, options.vcf, options.outf, polyfits, normalfits, gene_lst)
-    sys.stderr.write(f"\t[Progress] done\n" ); sys.stderr.flush()
+    logging.info("[Progress] done")
 
 
 if __name__ == "__main__":

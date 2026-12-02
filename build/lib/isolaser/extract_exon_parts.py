@@ -11,6 +11,7 @@ import os
 import multiprocessing 
 import pickle 
 import time 
+import logging
 
 from . import gqv_software_management as SOFTMAN
 
@@ -85,6 +86,8 @@ def get_transcript_structure(args):
 
 
 def main():
+
+    logging.basicConfig(level=logging.INFO)
 
     description = """isoLASER - Extracting exon parts from a bam file"""
 

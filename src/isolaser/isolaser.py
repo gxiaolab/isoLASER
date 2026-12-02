@@ -1,4 +1,5 @@
 #!/usr/bin/python
+import logging
 import sys
 import gc
 import os
@@ -155,6 +156,7 @@ def parse_chroms(options):
 
 
 def main():
+	logging.basicConfig(level=logging.INFO)
 
 	SOFTMAN.print_time_stamp("COMMAND = '{}'\n".format(' '.join(sys.argv)))
 
@@ -299,9 +301,9 @@ def main():
 		parser.error("Platform not valid {}. Select from [PacBio, Nanopore]\n".format(options.platform))	
 
 	
-	with open(f'{PACKAGE_PATH}/glm/ami_null.polyfits.ar_psi_bins.pickle', 'rb') as f:
+	with open(f'{PACKAGE_PATH}/glm/ami_testing.polyfits.pickle', 'rb') as f:
 		ami_polyfits = pickle.load(f)
-	with open(f'{PACKAGE_PATH}/glm/mi_testing.training_summary.normalfits.pickle', 'rb') as f:
+	with open(f'{PACKAGE_PATH}/glm/mi_testing.normalfits.pickle', 'rb') as f:
 		ami_normalfits = pickle.load(f)
 
 	if options.run_mode not in ("Variant_Caller", "Training"):

@@ -1,5 +1,6 @@
 #!/usr/bin/python
 
+import logging
 import sys
 import Bio
 from Bio import SeqIO
@@ -29,6 +30,8 @@ def get_gene_list(GTF_file):
 
 
 def main():
+    logging.basicConfig(level=logging.INFO)
+
     optparser = optparse.OptionParser(usage = "%prog [options]")
 
     optparser.add_option("-g", dest = "gtf_in", \
@@ -53,8 +56,7 @@ def main():
 
             transcript_count += 1
             if transcript_count % 5000 == 0:
-                sys.stderr.write(f'\ttranscripts processed: {transcript_count:,}\n')
-                sys.stderr.flush()
+                logging.info("\ttranscripts processed: %s", f"{transcript_count:,}")
 
             transcript_seq = ""
 
